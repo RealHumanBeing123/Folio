@@ -2,6 +2,8 @@
 
 A Windows-first desktop library that turns a folder of documents into saved, structured reading notes. Built with Electron and React. Source documents stay in their existing locations.
 
+## PSA: Do not take this useful tool as a way of not doing assignments in class. This is meant to be a note taking tool, not a do an assignment for you tool.
+
 ## Run the Windows build
 
 Open `Folio-0.2.0-Windows.exe`. This is a portable Windows x64 application, so it does not require Node.js, a separate Codex installation, or Microsoft Office. The build is unsigned; Windows may identify its publisher as unknown. Close the previous Folio version first; your existing library is reused.
@@ -88,6 +90,27 @@ Cache keys include the source SHA-256, reading mode, summary-template version, p
 - Notes support up to 20,000 characters per file. Model requests time out after three minutes; transient HTTP rate/service errors get bounded retries.
 - The desktop executable is unsigned. No automatic updater or installer integration is included.
 - Local models must support instruction following and structured JSON well enough to satisfy the summary template. Small models can fail validation. Local inference software and model weights are not bundled.
+
+## How good is it?
+It does a decent job, what it produces is on par with what I did as the bare minimum in college while working on my master's degree. So, it's behind what I did when I was actually putting in the effort. I highly recommend looking into your AI of choice's most efficient model, and using that for speed otherwise it will take forever if it uses the most inefficient/slowest model.
+
+## Screenshots
+
+<img width="1920" height="1052" alt="Folio1" src="https://github.com/user-attachments/assets/3633e6d6-6423-4765-9591-75790e433e81" />
+
+<img width="833" height="812" alt="Folio2" src="https://github.com/user-attachments/assets/185e48c3-6452-4308-a13a-79a1c1895288" />
+
+<img width="650" height="528" alt="Folio3" src="https://github.com/user-attachments/assets/43105a10-c5a8-488c-ad3a-24c8aa23eca1" />
+
+<img width="72" height="185" alt="folio4" src="https://github.com/user-attachments/assets/50d71aae-4d09-41b8-b5df-79f646245192" />
+
+<img width="127" height="94" alt="folio5" src="https://github.com/user-attachments/assets/9f0d8d63-3de2-41e3-9286-60f8c4f7d5c6" />
+
+<img width="626" height="549" alt="folio6" src="https://github.com/user-attachments/assets/7699c6dd-77c8-49c8-8428-d2102f2fa75e" />
+
+
+
+
 
 ## Develop and test
 
