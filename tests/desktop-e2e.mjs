@@ -1,0 +1,83 @@
+import { _electron as electron, expect } from '@playwright/test';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import http from 'node:http';
+import { createFixtures } from './fixtures.mjs';
+import { SAMPLE } from '../desktop/sample.mjs';
+const data = path.resolve('test-results', `desktop-${Date.now()}`);
+const fixtures = path.join(data, 'documents'); await createFixtures(fixtures);
+const output = path.resolve('../../outputs'); await fs.mkdir(output, { recursive: true });
+let calls = 0;
+const server = http.createServer(async (req, res) => {
+  for await (const _ of req) {}
+  res.setHeader('content-type', 'application/json');
+  if (req.url === '/v1/models') res.end(JSON.stringify({ data: [{ id: 'test-model' }] }));
+  else { calls++; res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(SAMPLE) }, finish_reason: 'stop' }] })); }
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const env = { ...process.env, FOLIO_DATA_DIR: data }; delete env.ELECTRON_RUN_AS_NODE;
+let application, page; const errors = [];
+async function launch() {
+  application = await electron.launch({ ...(process.env.FOLIO_EXECUTABLE ? { executablePath: process.env.FOLIO_EXECUTABLE, args: [] } : { args: ['.'] }), env, timeout: 60000 });
+  page = await application.firstWindow(); page.on('pageerror', error => errors.push(error.message));
+  await expect(page.getByRole('heading', { name: 'Your reading, understood.' })).toBeVisible();
+}
+try {
+  await launch();
+  await page.getByRole('button', { name: /explore a sample library/ }).click();
+  await expect(page.getByRole('heading', { name: SAMPLE.title })).toBeVisible();
+  await page.screenshot({ path: path.join(output, 'Folio-light.png') });
+  const notes = page.getByRole('textbox', { name: 'Notes for Creative practice.md' });
+  await notes.fill('Saved across restarts — UI test'); await notes.blur();
+  await expect.poll(async () => JSON.stringify(await page.evaluate(() => window.folio.state()))).toContain('Saved across restarts');
+  await page.getByRole('button', { name: 'Dislike Creative practice.md', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Dislike Creative practice.md', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('textbox', { name: 'Search files' }).fill('field guide');
+  await expect(page.getByRole('button', { name: 'Select A field guide to better questions.md' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Select Creative practice.md' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await page.getByRole('button', { name: 'Dark mode' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.screenshot({ path: path.join(output, 'Folio-dark.png') });
+  await page.getByRole('button', { name: 'AI settings', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  for (const label of ['ChatGPT · sign in', 'OpenAI API · key', 'Claude', 'Gemini', 'GitHub Copilot', 'Ollama · local', 'LM Studio · local']) await expect(page.getByRole('button', { name: label, exact: false }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Other / OpenAI-compatible' }).click();
+  await page.getByLabel('API base URL').fill(`http://127.0.0.1:${server.address().port}/v1`);
+  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  await expect(page.getByText(/1 models found/)).toBeVisible();
+  await page.getByLabel('Model ID', { exact: true }).fill('test-model');
+  await page.getByRole('button', { name: 'Test connection' }).click();
+  await expect(page.getByText('Connection successful. The model responded.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save provider' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await application.evaluate(({ dialog }, fixturePath) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fixturePath] }); }, fixtures);
+  await page.getByRole('button', { name: 'Add folder', exact: true }).click();
+  await page.getByRole('button', { name: 'Select Research study.pdf', exact: true }).click();
+  await page.getByRole('button', { name: 'Generate summary', exact: true }).click();
+  await expect(page.getByRole('heading', { name: SAMPLE.title })).toBeVisible({ timeout: 60000 });
+  await expect(page.getByRole('button', { name: 'Regenerate', exact: true })).toBeEnabled();
+  const exportFile = path.join(data, 'export.md');
+  await application.evaluate(({ dialog }, target) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: target }); }, exportFile);
+  await page.getByRole('button', { name: 'Export summary', exact: true }).click();
+  await expect.poll(() => fs.readFile(exportFile, 'utf8')).toContain('Main Independent Variable(s)');
+  await page.getByRole('button', { name: 'Select Field guide.epub', exact: true }).click();
+  await page.getByRole('button', { name: 'Generate summary', exact: true }).click();
+  await expect(page.getByText('2 of 2 sections saved')).toBeVisible({ timeout: 60000 });
+  await page.getByLabel('Chapter', { exact: true }).selectOption('1');
+  await expect(page.getByLabel('Chapter', { exact: true })).toHaveValue('1');
+  const callsBeforeRestart = calls;
+  await application.close(); application = null;
+  await launch();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('textbox', { name: 'Notes for Creative practice.md' })).toHaveValue('Saved across restarts — UI test');
+  await expect(page.getByRole('button', { name: 'Dislike Creative practice.md', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Select Research study.pdf', exact: true }).click();
+  await expect(page.getByRole('heading', { name: SAMPLE.title })).toBeVisible();
+  if (calls !== callsBeforeRestart) throw new Error('Reopening used an AI request instead of the cache.');
+  await page.getByRole('button', { name: 'Select Scanned.pdf', exact: true }).click();
+  await page.getByRole('button', { name: 'Generate summary', exact: true }).click();
+  await expect(page.getByText(/This PDF has no readable text/).first()).toBeVisible({ timeout: 30000 });
+  if (errors.length) throw new Error(`Renderer errors: ${errors.join(', ')}`);
+  console.log(JSON.stringify({ ok: true, providerCalls: calls, rendererErrors: errors, tested: ['folder import', 'notes', 'ratings', 'search', 'dark mode', 'provider model discovery', 'connection test', 'real PDF extraction', 'chapter summaries', 'Markdown export', 'restart cache', 'OCR error'], data }, null, 2));
+} finally { await application?.close(); server.close(); }

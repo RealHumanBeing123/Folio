@@ -1,0 +1,25 @@
+const { contextBridge, ipcRenderer } = require('electron');
+const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
+contextBridge.exposeInMainWorld('folio', {
+  state: () => invoke('library:state'),
+  addFolder: () => invoke('library:add-folder'),
+  rescan: () => invoke('library:rescan'),
+  annotate: (id, patch) => invoke('library:annotate', id, patch),
+  summary: id => invoke('library:summary', id),
+  generate: (ids, force) => invoke('library:generate', ids, force),
+  cancel: () => invoke('library:cancel'),
+  settings: patch => invoke('settings:save', patch),
+  models: draft => invoke('provider:models', draft),
+  testProvider: draft => invoke('provider:test', draft),
+  chatgptStatus: () => invoke('chatgpt:status'),
+  chatgptSignIn: method => invoke('chatgpt:sign-in', method),
+  chatgptCancelLogin: () => invoke('chatgpt:cancel-login'),
+  chatgptSignOut: () => invoke('chatgpt:sign-out'),
+  chatgptReopenLogin: () => invoke('chatgpt:reopen-login'),
+  onChatgptUpdate: callback => { const listener = (_, state) => callback(state); ipcRenderer.on('chatgpt:update', listener); return () => ipcRenderer.removeListener('chatgpt:update', listener); },
+  openFile: id => invoke('library:open', id),
+  revealFile: id => invoke('library:reveal', id),
+  exportSummary: id => invoke('library:export', id),
+  loadSample: () => invoke('library:sample'),
+  onUpdate: callback => { const listener = (_, state) => callback(state); ipcRenderer.on('library:update', listener); return () => ipcRenderer.removeListener('library:update', listener); },
+});
